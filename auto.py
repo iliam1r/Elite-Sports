@@ -1,5 +1,5 @@
 """Free-plan research pipeline. No paid AI fallback, no payment APIs."""
-import os,json,urllib.request,urllib.error,threading,datetime,pathlib,re,math,time
+import os,json,urllib.request,urllib.error,urllib.parse,threading,datetime,pathlib,re,math,time
 from concurrent.futures import ThreadPoolExecutor
 ROOT=pathlib.Path(__file__).resolve().parent
 LOCK=threading.Lock()
@@ -56,10 +56,29 @@ def reserve(kind,limit):
         return count+1
 
 def post(url,payload,headers,timeout=35):
-    req=urllib.request.Request(url,data=json.dumps(payload).encode(),headers={'Content-Type':'application/json',**headers})
+    req=urllib.request.Request(url,data=json.dumps(payload).encode(),headers={'Content-Type':'application/json','Accept':'application/json','User-Agent':'EliteSportsIntelligence/0.3.1',**headers})
     try:
         with urllib.request.urlopen(req,timeout=timeout) as r:return json.loads(r.read(4_000_000))
-    except urllib.error.HTTPError as e:raise ValueError(f'Provider HTTP {e.code}; check free-plan access or quota. No paid fallback.') from None
+    except urllib.error.HTTPError as e:
+        provider='Groq' if urllib.parse.urlsplit(url).hostname=='api.groq.com' else 'Tavily'
+        # Expose only bounded, non-secret diagnostic codes, never raw error bodies or credentials.
+        code=''; hint='Check provider access and quota.'
+        try:
+            body=e.read(8192).decode('utf-8','replace')
+            if re.search(r'(?i)(?:error code[ :]*1010|browser_signature_banned)',body):
+                hint='Provider security filter rejected the HTTP client (1010). Contact provider support if this persists.'
+            else:
+                obj=json.loads(body);err=obj.get('error',{})
+                if isinstance(err,dict):
+                    candidate=err.get('code') or err.get('type') or ''
+                    if isinstance(candidate,str) and re.fullmatch(r'[a-zA-Z0-9_-]{1,80}',candidate):code=candidate
+                if code in ('model_permission_blocked_org','model_permission_blocked_project','permissions_error'):
+                    hint='Check the model permissions in the project that owns this API key.'
+                elif code=='model_terms_required':hint='Accept the model terms in the provider console.'
+        except Exception:pass
+        if e.code==401:hint='Check that the server API key is valid.'
+        elif e.code==429:hint='Free quota or rate limit reached; no paid fallback.'
+        raise ValueError(f'{provider} HTTP {e.code}'+(f' ({code})' if code else '')+f'; {hint} No paid fallback.') from None
     except Exception:raise ValueError('Provider unavailable or timed out; no automatic retry.') from None
 
 def search(query,topic):
@@ -75,7 +94,7 @@ def search(query,topic):
 
 def source_only(query,sources,errors):
     report='Research evidence retrieved automatically. No AI synthesis or simulation: '+('; '.join(errors) if errors else 'free Groq key not configured.')+'\n\n'
-    report+='\n\n'.join(f"[{i+1}] {s['title']}\n{s['content']}\n{(s.get('published_date') or 'Publication date not supplied')}" for i,s in enumerate(sources))
+    report+='The sources are listed separately below. No prediction was produced.'
     return {'event':query,'report':report,'sources':[{'url':s['url'],'title':s['title']} for s in sources],'inputs':None,'input_sources':{},'market_prices':[],'scenarios':[],'verdict':'NO BET — insufficient verified model inputs','model':'Evidence only','usage':{},'completed_search_calls':0}
 
 def synthesize(query,sources,searches):
@@ -119,6 +138,6 @@ def research(query):
         except ValueError as e:result=source_only(query,unique,[str(e)])
         result.update({'completed_search_calls':completed,'search_calls_attempted':len(topics),'retrieved':now(),'errors':list(dict.fromkeys(errors)),'cached':False,'plan':'Free-only (provider account must remain free)','source_count':len(unique)})
         if len(CACHE)>=40:CACHE.pop(next(iter(CACHE)))
-        CACHE[key]=(time.monotonic(),result)
+        if result.get('model')!='Evidence only':CACHE[key]=(time.monotonic(),result)
         return result
     finally:RUN.release()
