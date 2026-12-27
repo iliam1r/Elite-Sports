@@ -1,0 +1,20 @@
+soccer 20,000 reproducible draws × 2: PASS
+nba 20,000 reproducible draws × 2: PASS
+nfl 20,000 reproducible draws × 2: PASS
+tennis 20,000 reproducible draws × 2: PASS
+mlb 20,000 reproducible draws × 2: PASS
+mma 20,000 reproducible draws × 2: PASS
+EV, push settlement, prop logs, missing inputs, unsupported lines: PASS
+test_cap (test_free.FreePipelineTests.test_cap) ... ok
+test_end_to_end_and_cache (test_free.FreePipelineTests.test_end_to_end_and_cache) ... ok
+test_missing_ai_key (test_free.FreePipelineTests.test_missing_ai_key) ... ok
+test_no_free_confirmation (test_free.FreePipelineTests.test_no_free_confirmation) ... ok
+test_provider_quota_no_paid_fallback (test_free.FreePipelineTests.test_provider_quota_no_paid_fallback) ... ok
+test_unknown_source_blocks_model (test_free.FreePipelineTests.test_unknown_source_blocks_model) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.039s
+
+OK
+
+HTTP server, home page, free-plan status, outbound request guard: PASS

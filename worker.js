@@ -1,0 +1,1 @@
+importScripts('engine.js');onmessage=e=>{try{let {sport,x,n,seed,market,line}=e.data;let result=Elite.run(sport,x,n,seed,market,line,i=>postMessage({progress:i}));postMessage({result})}catch(e){postMessage({error:e.message})}};
