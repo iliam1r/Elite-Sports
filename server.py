@@ -31,6 +31,11 @@ def fetch(provider,path,query,ttl):
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self,*a,**kw):super().__init__(*a,directory=str(ROOT),**kw)
     def log_message(self,fmt,*args):pass
+    def end_headers(self):
+        self.send_header('X-Content-Type-Options','nosniff')
+        self.send_header('Referrer-Policy','no-referrer')
+        self.send_header('Cache-Control','no-store')
+        super().end_headers()
     def reply(self,obj,code=200):
         raw=json.dumps(obj).encode();self.send_response(code);self.send_header('Content-Type','application/json');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw)
     def authorized(self):
@@ -51,14 +56,20 @@ class Handler(SimpleHTTPRequestHandler):
             if not 0<n<=4096:raise ValueError('Invalid body size')
             data=json.loads(self.rfile.read(n));return self.reply(research(data.get('query')))
         except (ValueError,AttributeError) as e:return self.reply({'error':str(e)},400)
+    def do_HEAD(self):
+        if urllib.parse.urlsplit(self.path).path=='/healthz':
+            self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Cache-Control','no-store');self.end_headers();return
+        if not self.authorized():return self.challenge()
+        # Do not expose unlisted files through the base handler's HEAD method.
+        self.send_error(405)
     def do_GET(self):
-        if self.path=='/healthz':return self.reply({'ok':True})
+        if urllib.parse.urlsplit(self.path).path=='/healthz':return self.reply({'ok':True,'version':'0.5-specialist'})
         if not self.authorized():return self.challenge()
         u=urllib.parse.urlsplit(self.path);p=u.path;q=urllib.parse.parse_qs(u.query)
         if not p.startswith('/api/'):
             if p=='/':self.path='/auto.html';p='/auto.html'
             if p not in ('/auto.html','/auto-ui.js','/index.html','/app.js','/engine.js','/worker.js','/manifest.json','/sw.js','/icon.svg'):self.send_error(404);return
-            return super().do_GET()
+            self.path=p;return super().do_GET()
         try:
             if p=='/api/status':return self.reply({'odds':bool(os.getenv('ODDS_API_KEY')),'football':bool(os.getenv('APISPORTS_KEY')),'ai':bool(os.getenv('GROQ_API_KEY')),'search':bool(os.getenv('TAVILY_API_KEY')),'free':os.getenv('FREE_PLAN_ONLY')=='1'})
             if p=='/api/sports':return self.reply(fetch('odds','/v4/sports/',{},3600))
